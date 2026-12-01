@@ -1,0 +1,20 @@
+id: rust-never-listen
+language: rust
+severity: error
+message: exnode never listens on a port; it only makes outbound connections.
+note: |
+  README.md and packaging/README.md promise this, and the systemd unit is
+  hardened on that basis.  Integration tests under tests/ may run a mock hub.
+rule:
+  any:
+    - kind: type_identifier
+      regex: ^(TcpListener|UdpSocket|UnixListener)$
+    - kind: identifier
+      regex: ^(TcpListener|UdpSocket|UnixListener)$
+    - kind: scoped_identifier
+      regex: ^axum\b
+      not:
+        inside:
+          kind: scoped_identifier
+ignores:
+  - "**/tests/**"

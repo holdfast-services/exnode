@@ -1,0 +1,19 @@
+id: rust-no-unwrap
+valid:
+  - |
+    fn tier() -> Decimal { dec!(1.3) }
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn t() { parse("1").unwrap(); }
+    }
+  - |
+    #[test]
+    fn parses() { parse("1").expect("parses"); }
+  - |
+    fn load() -> Result<u8> { Ok(parse("1").context("bad")?) }
+invalid:
+  - |
+    fn tier() -> Decimal { Decimal::from_str("1.3").unwrap() }
+  - |
+    async fn take(sem: Sem) { sem.acquire_owned().await.expect("semaphore closed"); }

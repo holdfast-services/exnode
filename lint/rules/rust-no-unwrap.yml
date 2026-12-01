@@ -1,0 +1,27 @@
+id: rust-no-unwrap
+language: rust
+severity: error
+message: unwrap() or expect() outside tests can panic the node on input it does not control.
+note: |
+  Return an error with `?` and `.context(...)`.  For a value that cannot fail,
+  build it at compile time instead (`dec!(1.3)`, a `const`).  Do not add a
+  comment explaining why the unwrap is safe.
+rule:
+  any:
+    - pattern: $X.unwrap()
+    - pattern: $X.expect($$$ARGS)
+  not:
+    inside:
+      stopBy: end
+      any:
+        - kind: mod_item
+          follows:
+            kind: attribute_item
+            regex: cfg\(test\)
+        - kind: function_item
+          follows:
+            kind: attribute_item
+            regex: ^#\[(tokio::)?test
+ignores:
+  - "**/tests/**"
+  - "**/benches/**"

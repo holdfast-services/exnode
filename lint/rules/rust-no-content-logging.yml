@@ -1,0 +1,19 @@
+id: rust-no-content-logging
+language: rust
+severity: error
+message: Never log or print prompts, model output or request and response bodies.
+note: |
+  README.md promises providers and users that exnode never logs prompts or
+  outputs.  Log sizes, counts, ids and timings instead.
+rule:
+  kind: macro_invocation
+  regex: ^(tracing::)?(trace|debug|info|warn|error|event|print|println|eprint|eprintln)!
+  any:
+    - has:
+        stopBy: end
+        kind: identifier
+        regex: ^(prompt|prompts|messages|body|completion|content|output)$
+    - has:
+        stopBy: end
+        kind: string_literal
+        regex: \{(prompt|prompts|messages|body|completion|content|output)\b

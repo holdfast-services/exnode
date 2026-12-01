@@ -1,0 +1,11 @@
+id: rust-network-boundary
+valid:
+  - |
+    fn port(u: &str) -> Option<u16> { reqwest::Url::parse(u).ok()?.port() }
+  - |
+    fn f(hub: &HubClient) { hub.market(); }
+invalid:
+  - |
+    fn f() { let c = reqwest::Client::builder().build(); }
+  - |
+    use reqwest::Client;
