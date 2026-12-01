@@ -1,5 +1,6 @@
-# CI: tests, and a dry run of the release build on every pull request and on
-# main.  It builds each release target twice, on two runners, with the same
+# CI: tests, the verify gate (clippy, cargo-deny, the lint ratchet, the
+# feature graph, and the verify scenarios run against the built binary), and a
+# dry run of the release build on every pull request and on main.  It builds each release target twice, on two runners, with the same
 # script the release workflow uses, and fails unless the builds match.  It
 # never signs or publishes, so it needs only read access and no OIDC token.
 
@@ -35,6 +36,70 @@ jobs:
         run: |
           sh -n scripts/install.sh
           sh -n scripts/build-release.sh
+
+  lint:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Rust toolchain from rust-toolchain.toml, with clippy
+        run: |
+          rustup toolchain install
+          rustup component add clippy
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Install cargo-deny (exact version, from crates.io with its lockfile)
+        run: cargo install cargo-deny --locked --version 0.22.2
+      - name: Dependency licenses, advisories, bans and sources (deny.toml)
+        run: cargo deny --locked check
+
+  gate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Base branch beside the change, so the lint baseline cannot grow
+        if: github.event_name == 'pull_request'
+        run: git worktree add --detach .base HEAD^1
+      - name: Install the gate's pinned tools (tools/gate/package-lock.json)
+        run: npm ci --prefix tools/gate --no-audit --no-fund
+      - name: Lint rule tests
+        run: tools/gate/node_modules/.bin/ast-grep test --skip-snapshot-tests
+      - name: Lint ratchet
+        run: python3 -I tools/gate/ratchet.py ${{ github.event_name == 'pull_request' && '--base-dir .base' || '' }}
+      - name: Feature graph
+        run: python3 -I tools/gate/featuregraph.py check
+      - name: Features this change touches
+        if: github.event_name == 'pull_request'
+        run: python3 -I tools/gate/featuregraph.py affected --git HEAD^1
+
+  verify:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Install fish
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends fish
+      - name: Drive the built binary through its safety scenarios
+        run: fish -c 'source scripts/verify.fish; ex_verify'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: verify-evidence
+          path: target/verify/
+          if-no-files-found: warn
+          retention-days: 14
 
   build:
     name: build (${{ matrix.target }}, ${{ matrix.builder }})
