@@ -74,15 +74,16 @@ def proven(f: dict) -> bool:
 
 
 def test_exists(ref: str) -> str | None:
-    """`path` or `path::name`.  None when it exists, else why not."""
+    """`path` or `path::name`.  None when it exists, else why not.  The name is a
+    function in .rs (fn) and .py (def) files, and any text, such as a test title, otherwise."""
     path, _, name = ref.partition("::")
     p = ROOT / path
     if not p.is_file():
         return f"no such file {path}"
     if name:
         text = p.read_text()
-        found = (re.search(rf"\bfn\s+{re.escape(name)}\b", text) if path.endswith(".rs")
-                 else name in text)
+        decl = {".rs": "fn", ".py": "def"}.get(pathlib.Path(path).suffix)
+        found = re.search(rf"\b{decl}\s+{re.escape(name)}\b", text) if decl else name in text
         if not found:
             return f"no test named {name!r} in {path}"
     return None
