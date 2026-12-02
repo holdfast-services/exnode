@@ -1,0 +1,211 @@
+# The feature graph: each feature, the code that makes it, and the evidence that it works.
+# tools/gate/featuregraph.py checks it in CI and renders docs/FEATURES.md from it.
+#
+# When you add a source file, add it to a feature's `code`.  When you add a test, a lint rule
+# or a check that proves a feature, name it here.  `risk = "high"` puts the feature's files on
+# the high-risk list: changes to them wait for the owner's approval.
+#
+# tests:   "path" or "path::test_fn_name"
+# lint:    rule ids from lint/rules
+# checks:  ids from [checks] below
+
+[graph]
+sources = [
+  "crates/**/*.rs", "crates/**/Dockerfile",
+  "scripts/**", "packaging/**",
+  ".github/workflows/**", ".claude/**",
+  "tools/gate/**", "lint/**", "sgconfig.yml", "features.toml",
+  "Cargo.toml", "Cargo.lock", "crates/*/Cargo.toml", "rust-toolchain.toml", "deny.toml",
+]
+exclude = ["crates/*/src/lib.rs"]
+
+[checks]
+ci-tests             = "CI runs cargo test for the whole workspace on every PR"
+ci-clippy            = "CI runs clippy at deny level, with unsafe code forbidden"
+ci-cargo-deny        = "CI checks dependency licenses, advisories and sources with cargo-deny (deny.toml)"
+ci-shell-parse       = "CI parses install.sh and build-release.sh with sh -n"
+ci-reproducible      = "CI builds each release target twice on separate runners and fails unless they match"
+ci-lint-ratchet      = "CI runs the lint rules and their tests; findings may only shrink (tools/gate/ratchet.py)"
+ci-feature-graph     = "CI validates this graph and fails when docs/FEATURES.md is stale"
+verify-init-key      = "scripts/verify.fish: init writes a mode 0600 key and prints a node id"
+verify-doctor-ok     = "scripts/verify.fish: doctor passes a patched Ollama on loopback"
+verify-refuse-vuln   = "scripts/verify.fish: doctor refuses, and run exits 78 on, an Ollama below the advisory minimum"
+verify-refuse-exposed = "scripts/verify.fish: doctor refuses a backend listening beyond loopback"
+verify-key-mode      = "scripts/verify.fish: doctor fails a key file others can read"
+release-signed       = "The release workflow signs SHA256SUMS with Sigstore and attests build provenance"
+
+[[feature]]
+id = "node-identity"
+name = "Node identity and signatures"
+risk = "high"
+summary = "Ed25519 keys, node ids and the canonical message every signature covers."
+code = ["crates/ex-common/src/identity.rs"]
+tests = [
+  "crates/ex-common/src/identity.rs::roundtrip_sign_verify",
+  "crates/ex-common/src/identity.rs::wrong_key_fails",
+  "crates/ex-common/src/identity.rs::signing_message_binds_every_field",
+  "crates/ex-common/src/identity.rs::canonical_sorts_keys",
+]
+lint = ["rust-no-unwrap"]
+checks = ["ci-tests"]
+
+[[feature]]
+id = "billing-models"
+name = "Job and billing types"
+risk = "high"
+summary = "Tiers, fee rates and the receipt fields the hub bills from."
+code = ["crates/ex-common/src/models.rs"]
+tests = [
+  "crates/ex-common/src/models.rs::a_receipt_without_prompt_tokens_bills_no_input",
+  "crates/ex-common/src/models.rs::an_unknown_context_is_4096",
+]
+lint = ["rust-no-unwrap"]
+checks = ["ci-tests"]
+
+[[feature]]
+id = "hub-client"
+name = "Signed hub client"
+risk = "high"
+summary = "Every hub request is signed over node id, timestamp, nonce and body."
+code = ["crates/exnode/src/hub_client.rs"]
+lint = ["rust-network-boundary", "rust-no-unwrap"]
+depends = ["node-identity"]
+
+[[feature]]
+id = "job-serving"
+name = "Job serving and receipts"
+risk = "high"
+summary = "Register, heartbeat, take jobs, stream output and sign each receipt."
+code = ["crates/exnode/src/agent.rs"]
+tests = [
+  "crates/exnode/src/agent.rs::the_receipt_signs_its_input_token_count",
+  "crates/exnode/src/agent.rs::market_report_covers_own_models_and_nudges_toward_demand",
+]
+lint = ["rust-no-content-logging", "rust-no-unwrap"]
+checks = ["ci-tests"]
+depends = ["hub-client", "local-backend", "safety-checks", "billing-models"]
+
+[[feature]]
+id = "local-backend"
+name = "Local inference backends"
+risk = "medium"
+summary = "Ollama and OpenAI-compatible servers on localhost: streaming, context windows, refusals."
+code = ["crates/exnode/src/backend.rs"]
+tests = [
+  "crates/exnode/src/backend.rs::line_reader_keeps_split_utf8_intact",
+  "crates/exnode/src/backend.rs::only_known_params_pass",
+  "crates/exnode/src/backend.rs::ollama_runs_in_the_advertised_window_and_never_truncates",
+  "crates/exnode/src/backend.rs::the_prompt_count_is_the_whole_prompt",
+  "crates/exnode/src/backend.rs::overflow_is_the_window_reached_truncation_or_a_short_length_stop",
+  "crates/exnode/src/backend.rs::context_refusals_are_told_apart_from_other_errors",
+]
+lint = ["rust-no-content-logging", "rust-network-boundary"]
+checks = ["ci-tests"]
+
+[[feature]]
+id = "safety-checks"
+name = "Safety checks and advisories"
+risk = "high"
+summary = "Refuse to serve a vulnerable or network-exposed backend, at start and every ten minutes."
+code = ["crates/exnode/src/checks.rs", "crates/exnode/src/advisories.rs", "crates/exnode/src/exposure.rs"]
+tests = [
+  "crates/exnode/src/advisories.rs::every_bound_in_the_table_parses",
+  "crates/exnode/src/advisories.rs::versions_compare_numerically_and_pre_releases_come_first",
+  "crates/exnode/src/advisories.rs::ollama_needs_0_17_1",
+  "crates/exnode/src/advisories.rs::llama_cpp_needs_b8146_and_an_unknown_build_only_warns",
+  "crates/exnode/src/advisories.rs::nvidia_toolkit_refuses_below_1_17_8_and_warns_below_1_19_1",
+  "crates/exnode/src/advisories.rs::reported_versions_are_cleaned_before_printing",
+  "crates/exnode/src/exposure.rs::ollama_host_values",
+  "crates/exnode/src/exposure.rs::proc_net_tables_are_read_for_listening_sockets",
+]
+lint = ["rust-never-listen"]
+checks = ["ci-tests", "verify-refuse-vuln", "verify-refuse-exposed"]
+depends = ["local-backend", "node-config"]
+
+[[feature]]
+id = "node-config"
+name = "Node configuration"
+risk = "medium"
+summary = "node.toml plus EXNODE_* overrides; URLs printed without credentials; local backends only."
+code = ["crates/exnode/src/config.rs"]
+tests = [
+  "crates/exnode/src/config.rs::printed_urls_carry_no_credentials",
+  "crates/exnode/src/config.rs::local_urls_only",
+]
+checks = ["ci-tests"]
+
+[[feature]]
+id = "key-file"
+name = "Private key file"
+risk = "high"
+summary = "Created mode 0600; refused when anyone else can read it."
+code = ["crates/exnode/src/keyfile.rs"]
+tests = [
+  "crates/exnode/src/keyfile.rs::doctor_wants_0600",
+  "crates/exnode/src/keyfile.rs::key_file_is_private_and_checked",
+]
+checks = ["ci-tests", "verify-init-key", "verify-key-mode"]
+
+[[feature]]
+id = "doctor"
+name = "exnode doctor"
+risk = "low"
+summary = "Prints every check, the key's mode, hub and backend reachability and model hashes; no secrets."
+code = ["crates/exnode/src/doctor.rs"]
+checks = ["verify-doctor-ok", "verify-refuse-vuln", "verify-refuse-exposed", "verify-key-mode"]
+depends = ["safety-checks", "key-file", "node-config"]
+
+[[feature]]
+id = "cli-enroll"
+name = "CLI and enrollment"
+risk = "medium"
+summary = "init, enroll with a one-time token kept off disk, run, doctor."
+code = ["crates/exnode/src/main.rs"]
+lint = ["rust-no-unwrap"]
+checks = ["verify-init-key", "verify-refuse-vuln"]
+depends = ["job-serving", "doctor", "key-file"]
+
+[[feature]]
+id = "install-packaging"
+name = "Installer and system packaging"
+risk = "high"
+summary = "install.sh runs as root; the systemd unit, sysusers and tmpfiles entries sandbox the agent."
+code = ["scripts/install.sh", "packaging/**", "crates/exnode/Dockerfile"]
+checks = ["ci-shell-parse"]
+
+[[feature]]
+id = "reproducible-release"
+name = "Reproducible signed releases"
+risk = "high"
+summary = "Twin builds that must match, Sigstore-signed checksums and provenance, and a rebuild check for anyone."
+code = [
+  "scripts/build-release.sh", "scripts/zig-requirements.txt", "scripts/release-check.fish",
+  ".github/workflows/release.yml", "rust-toolchain.toml",
+]
+checks = ["ci-reproducible", "release-signed"]
+
+[[feature]]
+id = "dependencies"
+name = "Dependencies and toolchain"
+risk = "high"
+summary = "Workspace manifests, the lockfile and the dependency policy."
+code = ["Cargo.toml", "Cargo.lock", "crates/*/Cargo.toml", "deny.toml"]
+checks = ["ci-cargo-deny", "ci-clippy"]
+
+[[feature]]
+id = "verify-gate"
+name = "The verify gate"
+risk = "high"
+summary = "CI, the lint rules and ratchet, this graph and the verify scenarios. Changing the checks is high risk."
+code = [
+  ".github/workflows/ci.yml", ".claude/**", "tools/gate/**", "lint/**", "sgconfig.yml", "features.toml",
+  "scripts/verify.fish", "scripts/verify_stub.py",
+]
+tests = [
+  "lint/rule-tests/rust-no-unwrap-test.yml",
+  "lint/rule-tests/rust-no-content-logging-test.yml",
+  "lint/rule-tests/rust-network-boundary-test.yml",
+  "lint/rule-tests/rust-never-listen-test.yml",
+  "lint/rule-tests/rust-no-excuse-comments-test.yml",
+]
+checks = ["ci-lint-ratchet", "ci-feature-graph"]

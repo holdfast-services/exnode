@@ -1,0 +1,13 @@
+id: rust-no-excuse-comments
+language: rust
+severity: error
+message: A comment that excuses a shortcut is a fix not yet made.
+note: |
+  Fix the root cause now, or open an issue and delete the comment.  Agents
+  copy what they see, so a TODO or a "for now" teaches the next change the
+  same shortcut.
+rule:
+  any:
+    - kind: line_comment
+    - kind: block_comment
+  regex: (?i)\b(todo|fixme|hack|xxx|workaround|for now|temporar(y|ily))\b

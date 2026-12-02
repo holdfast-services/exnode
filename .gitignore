@@ -4,3 +4,6 @@
 *.key
 # A local node config at the root. packaging/node.toml is the shipped template.
 /node.toml
+
+# The gate's pinned tools (npm ci --prefix tools/gate)
+/tools/gate/node_modules

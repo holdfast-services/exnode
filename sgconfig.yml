@@ -1,0 +1,7 @@
+# ast-grep configuration for the verify gate.  Every rule in lint/rules
+# encodes a correction or a promise in README.md; each has valid and invalid
+# examples in lint/rule-tests.  CI runs both through tools/gate/ratchet.py.
+ruleDirs:
+  - lint/rules
+testConfigs:
+  - testDir: lint/rule-tests

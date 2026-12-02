@@ -1,0 +1,18 @@
+id: rust-no-excuse-comments
+valid:
+  - |
+    // The hub caps the long poll at 30 s.
+    const POLL: u64 = 20;
+  - |
+    /// Tokens the prompt used; the hub bills input from this.
+    fn count() {}
+invalid:
+  - |
+    // TODO: handle a 429 from the hub
+    fn f() {}
+  - |
+    // workaround until the backend fixes its stream framing
+    fn f() {}
+  - |
+    /* for now we skip the check */
+    fn f() {}

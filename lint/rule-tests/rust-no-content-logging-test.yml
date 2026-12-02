@@ -1,0 +1,13 @@
+id: rust-no-content-logging
+valid:
+  - |
+    fn f() { tracing::info!(tokens = n, model = %name, "job done"); }
+  - |
+    fn f() { println!("node_id: {node_id}"); }
+invalid:
+  - |
+    fn f() { tracing::debug!(?prompt, "sending"); }
+  - |
+    fn f() { info!("backend said {}", body); }
+  - |
+    fn f() { eprintln!("{output}"); }
