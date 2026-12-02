@@ -13,6 +13,7 @@ unmaintained = "workspace"
 ignore = [
   { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.x enables the affected AVX-512 backend only on nightly; exnode builds on stable (rust-toolchain.toml). Goes with the move to ed25519-dalek 3 / curve25519-dalek >= 5.1." },
   { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no patched release; replacing it is its own change." },
+  { id = "RUSTSEC-2026-0555", reason = "chrono-tz (time zones for serving schedules) is unmaintained with no patched release; it goes with chrono, in the same change." },
 ]
 
 [licenses]
