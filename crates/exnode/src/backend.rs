@@ -347,7 +347,9 @@ impl Backend {
     /// receives each piece of output text and returns `false` to stop
     /// generation early.  While the model reasons before its answer the
     /// engine streams no text; `on_delta` is then called with an empty piece
-    /// for each reasoning event, so the caller can tell work from silence.  The calls the model makes come back whole in the
+    /// for each reasoning event, so the caller can tell work from silence.
+    /// The same goes for each SSE comment line (`: keepalive`), which an
+    /// engine sends while it reads a long prompt and has no token yet.  The calls the model makes come back whole in the
     /// [`Generation`], never in pieces.  A job that overflows the window is
     /// [`GenError::ContextExceeded`], never a shortened answer.
     pub async fn chat_stream(
@@ -486,6 +488,16 @@ impl Backend {
         let mut stream = resp.bytes_stream();
         'outer: while let Some(chunk) = stream.next().await {
             for line in lines.push(&chunk.context("backend stream")?) {
+                // an SSE comment: the engine is still reading the prompt (a long prefill
+                // streams nothing for minutes), so tell the caller it is at work, as for
+                // reasoning, and the hub's stall timer does not take it for a dead node
+                if is_sse_comment(&line) {
+                    if !on_delta("") {
+                        gen.cancelled = true;
+                        break 'outer;
+                    }
+                    continue;
+                }
                 let Some(data) = line.strip_prefix("data:").map(str::trim) else { continue };
                 if data == "[DONE]" { break 'outer; }
                 let Ok(obj) = serde_json::from_str::<Value>(data) else { continue };
@@ -691,9 +703,27 @@ fn is_reasoning(delta: &Value) -> bool {
     ["reasoning", "reasoning_content"].iter().any(|f| delta[*f].as_str().is_some_and(|t| !t.is_empty()))
 }
 
+/// Whether a line of an event stream is a comment (it starts with a colon),
+/// such as the `: keepalive` an engine sends while it reads a long prompt.
+fn is_sse_comment(line: &str) -> bool {
+    line.starts_with(':')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sse_comments_are_told_from_data_and_events() {
+        assert!(is_sse_comment(": keepalive"));
+        assert!(is_sse_comment(":"));
+        assert!(!is_sse_comment("data: {\"choices\":[]}"));
+        assert!(!is_sse_comment("data: [DONE]"));
+        assert!(!is_sse_comment("event: message"));
+        // the reader trims each line and drops blank ones, so a comment arrives as it was sent
+        let mut r = LineReader::default();
+        assert_eq!(r.push(b": keepalive\n\ndata: {}\n"), vec![": keepalive".to_string(), "data: {}".to_string()]);
+    }
 
     #[test]
     fn reasoning_deltas_are_told_from_text_and_from_nothing() {
