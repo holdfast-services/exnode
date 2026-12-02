@@ -192,3 +192,24 @@ fn urlencode(s: &str) -> String {
         _ => format!("%{b:02X}"),
     }).collect()
 }
+
+/// The hub's public model registry (`GET /v0/public/models`): unsigned, because
+/// `exnode setup` reads it before the node has a key.  A reply larger than
+/// `max_body` bytes is refused.
+pub async fn public_models(base_url: &str, max_body: usize) -> Result<Value> {
+    let client = Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .https_only(!crate::config::is_local(base_url))
+        .build()?;
+    let resp = client.get(format!("{base_url}/v0/public/models")).send().await?;
+    if !resp.status().is_success() {
+        bail!("/v0/public/models returned {}", resp.status());
+    }
+    let body = resp.bytes().await?;
+    if body.len() > max_body {
+        bail!("the registry reply is too large");
+    }
+    serde_json::from_slice(&body).context("the registry reply is not JSON")
+}

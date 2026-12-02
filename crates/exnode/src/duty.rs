@@ -152,7 +152,7 @@ impl Control {
     /// Write it atomically, readable by the agent's user (the file holds no secret).
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self).expect("a small struct"))?;
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};

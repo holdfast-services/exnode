@@ -287,7 +287,7 @@ impl Schedule {
     pub fn day_segments(&self, date: NaiveDate) -> Vec<Segment> {
         let mut out: Vec<Segment> = Vec::new();
         for m in 0..DAY {
-            let wall = date.and_hms_opt((m / 60) as u32, (m % 60) as u32, 0).expect("a minute of a day");
+            let Some(wall) = date.and_hms_opt((m / 60) as u32, (m % 60) as u32, 0) else { continue };
             let slot = self.slot_at_wall(wall);
             if !slot.serving() {
                 continue;

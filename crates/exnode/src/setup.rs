@@ -41,6 +41,7 @@ use crate::{
     doctor,
     enroll::{self, TOKEN_PREFIX},
     hours::{self, ServeHours},
+    hub_client,
 };
 
 pub const DEFAULT_HUB: &str = "https://exchange.holdfast.services";
@@ -670,25 +671,8 @@ async fn probe(url: &str, api_key: &Option<String>) -> Option<Engine> {
     None
 }
 
-fn http_client(url: &str, timeout: Duration) -> Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(timeout)
-        .redirect(reqwest::redirect::Policy::none())
-        .https_only(!is_local(url))
-        .build()?)
-}
-
 async fn fetch_registry(hub: &str) -> Result<Registry> {
-    let resp = http_client(hub, Duration::from_secs(20))?.get(format!("{hub}/v0/public/models")).send().await?;
-    if !resp.status().is_success() {
-        bail!("/v0/public/models returned {}", resp.status());
-    }
-    let body = resp.bytes().await?;
-    if body.len() > MAX_REGISTRY_BODY {
-        bail!("the registry reply is too large");
-    }
-    Ok(parse_registry(&serde_json::from_slice(&body).context("the registry reply is not JSON")?))
+    Ok(parse_registry(&hub_client::public_models(hub, MAX_REGISTRY_BODY).await?))
 }
 
 async fn step_hub(ui: &Ui, args: &SetupArgs, prior: Option<&NodeConfig>) -> Result<String> {

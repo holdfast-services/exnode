@@ -17,7 +17,7 @@ sources = [
   "tools/gate/**", "lint/**", "sgconfig.yml", "features.toml",
   "Cargo.toml", "Cargo.lock", "crates/*/Cargo.toml", "rust-toolchain.toml", "deny.toml",
 ]
-exclude = ["crates/*/src/lib.rs"]
+exclude = ["crates/*/src/lib.rs", "crates/*/tests/**"]  # integration tests are evidence, named under `tests`
 
 [checks]
 ci-tests             = "CI runs cargo test for the whole workspace on every PR"
@@ -83,7 +83,7 @@ tests = [
 ]
 lint = ["rust-no-content-logging", "rust-no-unwrap"]
 checks = ["ci-tests"]
-depends = ["hub-client", "local-backend", "safety-checks", "billing-models"]
+depends = ["hub-client", "local-backend", "safety-checks", "billing-models", "serving-schedule"]
 
 [[feature]]
 id = "local-backend"
@@ -160,10 +160,73 @@ id = "cli-enroll"
 name = "CLI and enrollment"
 risk = "medium"
 summary = "init, enroll with a one-time token kept off disk, run, doctor."
-code = ["crates/exnode/src/main.rs"]
+code = ["crates/exnode/src/main.rs", "crates/exnode/src/enroll.rs"]
+tests = ["crates/exnode/src/enroll.rs::tokens_are_checked_without_echoing_them"]
 lint = ["rust-no-unwrap"]
-checks = ["verify-init-key", "verify-refuse-vuln"]
+checks = ["ci-tests", "verify-init-key", "verify-refuse-vuln"]
 depends = ["job-serving", "doctor", "key-file"]
+
+[[feature]]
+id = "guided-setup"
+name = "Guided setup"
+risk = "medium"
+summary = "exnode setup: finds the engine, matches models to the hub's registry, writes node.toml atomically, and enrolls."
+code = ["crates/exnode/src/setup.rs"]
+tests = [
+  "crates/exnode/src/setup.rs::hub_urls_are_https_or_loopback_and_bare",
+  "crates/exnode/src/setup.rs::model_specs",
+  "crates/exnode/src/setup.rs::selections",
+  "crates/exnode/src/setup.rs::contexts_stay_in_range_and_within_the_engine",
+  "crates/exnode/src/setup.rs::the_registry_is_matched_as_the_hub_matches_it",
+  "crates/exnode/src/setup.rs::vram_sets_the_default_capacity",
+  "crates/exnode/src/setup.rs::the_written_config_loads_back_as_written",
+  "crates/exnode/src/setup.rs::a_rewrite_shows_what_changes_and_never_the_token",
+  "crates/exnode/src/setup.rs::the_config_is_written_atomically_and_0640",
+  "crates/exnode/src/setup.rs::ids_come_from_the_user_and_group_files",
+]
+lint = ["rust-no-unwrap", "rust-network-boundary"]
+checks = ["ci-tests"]
+depends = ["cli-enroll", "hub-client", "local-backend", "node-config"]
+
+[[feature]]
+id = "serving-schedule"
+name = "Serving hours, schedules and pause"
+risk = "medium"
+summary = "When the node serves and how much of the machine it brings: weekly windows in a time zone, blackout dates, exnode pause."
+code = ["crates/ex-common/src/schedule.rs", "crates/exnode/src/duty.rs", "crates/exnode/src/hours.rs"]
+tests = [
+  "crates/ex-common/src/schedule.rs::a_window_that_crosses_midnight_belongs_to_the_day_it_started_on",
+  "crates/ex-common/src/schedule.rs::the_first_rule_that_covers_a_moment_decides_it",
+  "crates/ex-common/src/schedule.rs::a_blackout_date_turns_the_whole_date_off_and_says_why",
+  "crates/ex-common/src/schedule.rs::no_rules_means_on_in_full_and_a_rule_set_with_no_match_means_off",
+  "crates/ex-common/src/schedule.rs::the_next_change_is_the_next_minute_the_share_differs",
+  "crates/ex-common/src/schedule.rs::times_are_read_on_the_named_zone_and_daylight_saving_lands_where_it_falls",
+  "crates/ex-common/src/schedule.rs::a_days_segments_are_the_stretches_that_serve",
+  "crates/ex-common/src/schedule.rs::what_people_write_is_checked_and_the_errors_say_what_is_wrong",
+  "crates/exnode/src/duty.rs::a_share_of_the_machine_is_a_number_of_jobs_rounded_up",
+  "crates/exnode/src/duty.rs::safety_outranks_a_pause_outranks_the_schedule",
+  "crates/exnode/src/duty.rs::a_timed_pause_ends_by_itself_and_an_open_one_does_not",
+  "crates/exnode/src/duty.rs::a_blackout_is_off_and_says_so",
+  "crates/exnode/src/duty.rs::the_pause_file_round_trips_and_a_missing_one_is_no_pause",
+  "crates/exnode/src/duty.rs::lengths_of_time_are_a_number_and_a_unit",
+  "crates/exnode/src/duty.rs::the_week_report_reads_as_a_calendar",
+  "crates/exnode/src/duty.rs::a_duty_is_told_in_a_sentence_and_to_the_hub_in_json",
+  "crates/exnode/src/duty.rs::places_follow_the_duty_and_wait_when_full_or_off",
+  "crates/exnode/src/hours.rs::empty_and_always_mean_always",
+  "crates/exnode/src/hours.rs::valid_windows_parse_and_print_canonically",
+  "crates/exnode/src/hours.rs::bad_windows_are_refused",
+  "crates/exnode/src/hours.rs::a_window_across_midnight",
+  "crates/exnode/src/hours.rs::a_window_within_a_day",
+  "crates/exnode/tests/duty.rs::off_duty_by_the_schedule_the_node_says_so_and_takes_no_jobs",
+  "crates/exnode/tests/duty.rs::in_a_window_the_node_says_how_much_of_the_machine_it_brings",
+  "crates/exnode/tests/duty.rs::a_blackout_date_is_off_and_says_so",
+  "crates/exnode/tests/duty.rs::a_pause_stops_the_node_and_resuming_starts_it_again_without_a_restart",
+  "crates/exnode/tests/duty.rs::serve_hours_and_a_schedule_together_are_refused_with_a_reason",
+  "crates/exnode/tests/serve_hours.rs::outside_its_hours_a_node_heartbeats_and_takes_no_jobs",
+]
+lint = ["rust-no-unwrap"]
+checks = ["ci-tests"]
+depends = ["safety-checks", "node-config"]
 
 [[feature]]
 id = "install-packaging"
