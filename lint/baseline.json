@@ -1,0 +1,10 @@
+{
+  "rust-no-unwrap": {
+    "crates/ex-common/src/identity.rs": 1,
+    "crates/ex-common/src/models.rs": 5,
+    "crates/exnode/src/agent.rs": 1,
+    "crates/exnode/src/backend.rs": 1,
+    "crates/exnode/src/hub_client.rs": 1,
+    "crates/exnode/src/main.rs": 1
+  }
+}

@@ -2,6 +2,8 @@
 name    = "ex-common"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
 serde        = { workspace = true }
@@ -17,3 +19,6 @@ anyhow       = { workspace = true }
 chrono       = { workspace = true }
 chrono-tz    = { workspace = true }
 uuid         = { workspace = true }
+
+[lints]
+workspace = true

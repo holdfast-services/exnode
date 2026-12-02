@@ -1,0 +1,8 @@
+{
+  "name": "gate-tools",
+  "private": true,
+  "description": "Pinned tools for the verify gate: ast-grep runs the lint rules in lint/rules.",
+  "devDependencies": {
+    "@ast-grep/cli": "0.51.3"
+  }
+}

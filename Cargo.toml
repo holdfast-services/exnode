@@ -6,6 +6,8 @@ resolver = "2"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.97"
+license = "Apache-2.0"
+publish = false
 
 [workspace.dependencies]
 # async
@@ -56,3 +58,15 @@ once_cell     = "1"
 opt-level = 3
 lto = "thin"
 strip = true
+
+# Lints every crate inherits ([lints] workspace = true).  CI runs clippy with
+# -D warnings, so each of these fails the build.  Project-specific rules that
+# clippy cannot express (logging, network boundary, comments) are ast-grep
+# rules in lint/rules.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"

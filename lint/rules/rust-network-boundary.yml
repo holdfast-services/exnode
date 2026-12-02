@@ -1,0 +1,23 @@
+id: rust-network-boundary
+language: rust
+severity: error
+message: HTTP clients are built only in backend.rs, hub_client.rs and doctor.rs.
+# reqwest::Url is only a URL parser and is allowed anywhere.
+note: |
+  exnode talks to the local inference server (backend.rs) and the hub
+  (hub_client.rs, and doctor's /health check), and to nothing else.  Reach
+  either through those modules.
+rule:
+  kind: scoped_identifier
+  regex: ^reqwest\b
+  all:
+    - not:
+        regex: ^reqwest::Url\b
+    - not:
+        inside:
+          kind: scoped_identifier
+ignores:
+  - crates/exnode/src/backend.rs
+  - crates/exnode/src/hub_client.rs
+  - crates/exnode/src/doctor.rs
+  - "**/tests/**"

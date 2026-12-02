@@ -1,0 +1,11 @@
+id: rust-never-listen
+valid:
+  - |
+    async fn f() { let s = tokio::net::TcpStream::connect(addr).await; }
+invalid:
+  - |
+    async fn f() { let l = tokio::net::TcpListener::bind("0.0.0.0:8080").await; }
+  - |
+    fn f() { let s: std::net::UdpSocket = make(); }
+  - |
+    async fn f() { axum::serve(listener, app).await; }
