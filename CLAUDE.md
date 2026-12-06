@@ -1,7 +1,8 @@
 # exnode: working agreement for agents
 
 exnode is the Holdfast Exchange node agent (see README.md). This repository is published from the
-exchange's main source tree (holdfast-exchange); keep changes here small and mirror-friendly.
+exchange's main source tree (holdfast-exchange), where the node and this gate are edited (the gate
+under `public/`). A change made here is applied there too, or the next export overwrites it.
 
 ## Done means
 
